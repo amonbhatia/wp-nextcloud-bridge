@@ -81,7 +81,7 @@ Embed the file browser on any page or post:
 
 ### Document List Shortcode
 
-Render the files of a folder as a plain HTML list (`<ul>` or `<ol>`) with download links — no JavaScript required:
+Render the files of a folder as a plain HTML list (`<ul>` or `<ol>`) with download links. Like `[nextcloud]`, the list is loaded in the browser after the page appears:
 
 ```
 [nextcloud-list path="Documents"]
@@ -106,7 +106,7 @@ Render the files of a folder as a plain HTML list (`<ul>` or `<ol>`) with downlo
 | `start` | `""` | `ol` only: starting number |
 | `reversed` | `false` | `ol` only: count down |
 
-Links use the download proxy with tokens scoped to `path` that expire after one hour — exclude pages using this shortcode from full-page caching. Rendering lives in `NC_List` (abstract) with `NC_Unordered_List` / `NC_Ordered_List` subclasses; further list types can be added via the `wpnc_list_types` filter:
+The page only contains a placeholder with the shortcode settings and an HMAC signature; `assets/js/list.js` then fetches the list from the `wpnc_list` AJAX action. Download links (tokens scoped to `path`, valid for one hour) are therefore generated on every page view, so full-page caches never serve expired links, and visitors cannot alter the signed settings. Visitors without JavaScript see a notice instead of the list. Rendering lives in `NC_List` (abstract) with `NC_Unordered_List` / `NC_Ordered_List` subclasses; further list types can be added via the `wpnc_list_types` filter:
 
 ```php
 add_filter( 'wpnc_list_types', function ( $types ) {
@@ -170,7 +170,8 @@ wp-nextcloud-bridge/
 ├── assets/
 │   ├── js/
 │   │   ├── admin.js                  # Admin settings page JS
-│   │   └── front.js                  # Frontend file browser (vanilla JS, no jQuery)
+│   │   ├── front.js                  # Frontend file browser (vanilla JS, no jQuery)
+│   │   └── list.js                   # [nextcloud-list] loader (vanilla JS)
 │   └── css/
 │       ├── admin.css                 # Admin styles
 │       └── front.css                 # Frontend styles (DM Sans + JetBrains Mono)
@@ -183,7 +184,7 @@ wp-nextcloud-bridge/
 - **WordPress-native HTTP** — Uses `wp_remote_request()` with an `http_api_curl` filter workaround for WebDAV methods (PROPFIND, MKCOL, etc.) where WordPress's `WP_Http_Curl` transport silently drops the request body.
 - **No external dependencies** — No Composer, no SDK, no jQuery on the frontend. Just PHP + vanilla JS.
 - **Namespace isolation** — All PHP classes live under the `WPNC\` namespace with a simple autoloader.
-- **Security by default** — Every AJAX handler verifies nonce + capability. Download proxy supports HMAC-signed tokens for time-limited public access.
+- **Security by default** — Every AJAX handler verifies nonce + capability. Download proxy supports HMAC-signed tokens for time-limited public access; public `[nextcloud]` / `[nextcloud-list]` requests are authorized by HMAC-signed shortcode settings instead of nonces.
 
 ## WebDAV Methods Used
 

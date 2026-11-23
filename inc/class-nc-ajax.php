@@ -37,6 +37,7 @@ class NC_Ajax {
             'wpnc_upload_init',      // Chunked upload: init temp dir on NC
             'wpnc_upload_chunk',     // Chunked upload: send one chunk
             'wpnc_upload_finish',    // Chunked upload: assemble on NC
+            'wpnc_list',             // [nextcloud-list] HTML
         );
 
         foreach ( $actions as $action ) {
@@ -48,6 +49,9 @@ class NC_Ajax {
 
         // Public read-only browsing, restricted to a signed shortcode scope.
         add_action( 'wp_ajax_nopriv_wpnc_browse', array( $this, 'handle_browse' ) );
+
+        // Public document list, restricted to a signed shortcode configuration.
+        add_action( 'wp_ajax_nopriv_wpnc_list', array( $this, 'handle_list' ) );
     }
 
     /* ================================================================
@@ -73,6 +77,7 @@ class NC_Ajax {
             'wpnc_upload_init'    => 'handle_upload_init',
             'wpnc_upload_chunk'   => 'handle_upload_chunk',
             'wpnc_upload_finish'  => 'handle_upload_finish',
+            'wpnc_list'           => 'handle_list',
         );
 
         if ( ! isset( $map[ $action ] ) ) {
@@ -187,6 +192,32 @@ class NC_Ajax {
         }
 
         wp_send_json_success( array( 'deleted' => $path ) );
+    }
+
+    /**
+     * Document list: render [nextcloud-list] HTML for a signed configuration.
+     *
+     * Open to everyone; the HMAC signature from the shortcode replaces the
+     * nonce, so cached pages keep working. Access rules (e.g. a `path` is
+     * required for non-admins) are re-checked in render_list().
+     *
+     * Input:  config (JSON string), sig (HMAC)
+     * Output: html (string)
+     */
+    public function handle_list() {
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- verified via HMAC below
+        $config = wp_unslash( $_POST['config'] ?? '' );
+
+        if ( ! is_string( $config ) || ! self::verify_list_config( $config, $this->input( 'sig' ) ) ) {
+            wp_send_json_error( __( 'Permission denied.', 'wp-nc-bridge' ), 403 );
+        }
+
+        $atts = json_decode( $config, true );
+        if ( ! is_array( $atts ) ) {
+            wp_send_json_error( __( 'Invalid request.', 'wp-nc-bridge' ), 400 );
+        }
+
+        wp_send_json_success( array( 'html' => NC_List_Shortcode::render_list( $atts ) ) );
     }
 
     /**
@@ -699,6 +730,23 @@ class NC_Ajax {
      */
     private static function verify_scope( string $scope, string $sig ): bool {
         return $sig !== '' && hash_equals( self::sign_scope( $scope ), $sig );
+    }
+
+    /**
+     * Sign a [nextcloud-list] configuration (JSON) so visitors cannot alter it.
+     *
+     * @param string $config  JSON-encoded shortcode attributes.
+     * @return string  HMAC signature.
+     */
+    public static function sign_list_config( string $config ): string {
+        return hash_hmac( 'sha256', 'wpnc_list|' . $config, wp_salt( 'auth' ) );
+    }
+
+    /**
+     * Verify a [nextcloud-list] configuration signature.
+     */
+    private static function verify_list_config( string $config, string $sig ): bool {
+        return $sig !== '' && hash_equals( self::sign_list_config( $config ), $sig );
     }
 
     /**
